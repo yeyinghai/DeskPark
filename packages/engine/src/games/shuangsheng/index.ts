@@ -22,7 +22,9 @@ import { ssAiPrompt } from './ai';
 export * from './cards';
 export * from './declare';
 export * from './play';
-export { buildFollow, ssBot } from './bot';
+export { buildFollow, handStrength, ssBot } from './bot';
+export { track } from './track';
+export type { Tracker } from './track';
 
 export interface SsOptions {
   /** 起始级牌（规则为从 2 打起）；FIVE_TEN_K 表示「从 5·10·K 打起」 */
@@ -122,6 +124,8 @@ export interface SsState {
   flipped: Card[];
   trick: SsTrick | null;
   lastTrick: SsTrick | null;
+  /** 本局已经收完的墩（公开信息：每家出过什么桌上都看得到），供记牌 / 断门推断 */
+  tricks?: SsTrick[];
   turn: Seat;
   throwFail: SsThrowFail | null;
   /** 闲家得分 */
@@ -167,6 +171,8 @@ export interface SsView {
   /** 当前一墩暂时最大的座位 */
   winning: Seat | null;
   lastTrick: SsTrick | null;
+  /** 本局已经收完的墩（按顺序） */
+  tricks: SsTrick[];
   throwFail: SsThrowFail | null;
   points: number;
   scoreCards: Card[];
@@ -240,6 +246,7 @@ function startRound(state: SsState): void {
   state.flipped = [];
   state.trick = null;
   state.lastTrick = null;
+  state.tricks = [];
   state.turn = state.order[0];
   state.throwFail = null;
   state.points = 0;
@@ -520,6 +527,7 @@ function copyState(s: SsState): SsState {
     cheat: s.cheat ? [...s.cheat] : undefined,
     block: s.block ? [...s.block] : undefined,
     trick: s.trick ? { ...s.trick, plays: [...s.trick.plays] } : null,
+    tricks: [...(s.tricks ?? [])],
     scoreCards: [...s.scoreCards],
     played: [...s.played],
     ready: [...s.ready],
@@ -596,6 +604,7 @@ export const shuangsheng: GameDefinition<SsState, SsAction, SsView, SsOptions> =
       flipped: [],
       trick: null,
       lastTrick: null,
+      tricks: [],
       turn: 0,
       throwFail: null,
       points: 0,
@@ -814,6 +823,7 @@ export const shuangsheng: GameDefinition<SsState, SsAction, SsView, SsOptions> =
           );
         }
         state.lastTrick = trick;
+        state.tricks = [...(state.tricks ?? []), trick];
         state.throwFail = null;
         if (state.hands.every((h) => h.length === 0)) {
           state.trick = null;
@@ -890,6 +900,7 @@ export const shuangsheng: GameDefinition<SsState, SsAction, SsView, SsOptions> =
       trick,
       winning,
       lastTrick: state.lastTrick,
+      tricks: state.tricks ?? [],
       throwFail: state.throwFail,
       points: state.points,
       scoreCards: state.scoreCards,
