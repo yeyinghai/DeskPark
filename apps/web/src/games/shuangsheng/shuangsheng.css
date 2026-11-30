@@ -400,3 +400,33 @@
   justify-content: center;
   padding: 8px 0;
 }
+
+/* 隐藏开关的热区：左下角，透明 */
+.sj-cheat-hot {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+  z-index: 40;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sj-cheat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+}
+.sj-cheat-row + .sj-cheat-row {
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.sj-cheat-label {
+  font-weight: 600;
+}
+.sj-cheat-hint {
+  font-size: 12px;
+  opacity: 0.65;
+}

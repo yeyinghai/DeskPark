@@ -462,7 +462,72 @@ export default function ShuangshengBoard({ ctl }: { ctl: Ctl }) {
         <LastTrickSheet v={v} players={players} markOf={markOf} onClose={() => setPeek(null)} />
       )}
       {over && v.result && <RoundResult ctl={ctl} v={v} me={me} spectator={spectator} />}
+      {!spectator && (
+        <CheatCorner
+          cheat={v.cheat}
+          block={v.block}
+          onSet={(on, mode) => act(mode ? { type: 'cheat', on, mode } : { type: 'cheat', on })}
+        />
+      )}
     </div>
+  );
+}
+
+/** 隐藏开关：左下角小角落连续点 5 下（每下间隔不超过 0.6 秒）弹出开启 / 关闭 */
+function CheatCorner({
+  cheat,
+  block,
+  onSet,
+}: {
+  cheat: boolean;
+  block: boolean;
+  onSet: (on: boolean, mode?: 'block') => void;
+}) {
+  const taps = useRef<number[]>([]);
+  const [ask, setAsk] = useState(false);
+  const tap = () => {
+    const now = Date.now();
+    const prev = taps.current;
+    const last = prev[prev.length - 1];
+    taps.current = last !== undefined && now - last <= 600 ? [...prev, now] : [now];
+    if (taps.current.length >= 5) {
+      taps.current = [];
+      setAsk(true);
+    }
+  };
+  const row = (label: string, hint: string, on: boolean, mode?: 'block') => (
+    <div className="sj-cheat-row">
+      <div>
+        <div className="sj-cheat-label">{label}</div>
+        <div className="sj-cheat-hint">{hint}</div>
+      </div>
+      <Button
+        variant={on ? 'secondary' : 'primary'}
+        onClick={() => {
+          onSet(!on, mode);
+          toast(`${label}：${on ? '已关闭' : '已开启'}`);
+        }}
+      >
+        {on ? '关闭' : '开启'}
+      </Button>
+    </div>
+  );
+  return (
+    <>
+      <div className="sj-cheat-hot" onClick={tap} aria-hidden />
+      {ask && (
+        <Sheet
+          open
+          onClose={() => setAsk(false)}
+          title={cheat || block ? '是否关闭？' : '是否开启？'}
+          subtitle="只对你自己生效，每一手牌都生效，关闭后从下一手牌起恢复"
+          footer={<Button onClick={() => setAsk(false)}>完成</Button>}
+        >
+          {row('保底亮主', '每手牌保证有一张王和一张同色级牌', cheat)}
+          {row('让对方亮不起', '对方两家手里不会有王', block, 'block')}
+        </Sheet>
+      )}
+    </>
   );
 }
 

@@ -519,3 +519,44 @@ describe('双升对局流程', () => {
     expect(hit).toBeGreaterThan(0);
   });
 });
+
+describe('双升隐藏保底', () => {
+  const hasPair = (hand: Card[], level: number) =>
+    (['S', 'H', 'C', 'D'] as Suit[]).some(
+      (suit) =>
+        hand.some((c) => c.suit === suit && c.rank === level) &&
+        hand.some((c) => c.suit === 'J' && c.rank === (suit === 'S' || suit === 'C' ? 16 : 17)),
+    );
+
+  it('不用轮到也能开关；开启后发完牌手里一定有王 + 同色级牌', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      let st = shuangsheng.setup({ players: [], options: { startLevel: 2 }, seed });
+      expect(shuangsheng.validate(st, 3, { type: 'cheat', on: true })).toBeNull();
+      expect(shuangsheng.freeAction?.({ type: 'cheat', on: true })).toBe(true);
+      st = shuangsheng.apply(st, 3, { type: 'cheat', on: true });
+      st = shuangsheng.apply(st, 1, { type: 'cheat', on: true });
+      expect(shuangsheng.view(st, 3).cheat).toBe(true);
+      expect(shuangsheng.view(st, 0).cheat).toBe(false);
+      while (st.deck.length) st = shuangsheng.apply(st, SYSTEM_SEAT, { type: 'deal' });
+      expect(hasPair(st.hands[3], st.levels[1])).toBe(true);
+      expect(hasPair(st.hands[1], st.levels[1])).toBe(true);
+      const all = [...st.hands.flat(), ...st.bottom];
+      expect(all.length).toBe(108);
+      expect(new Set(all.map((c) => c.id)).size).toBe(108);
+    }
+  });
+
+  it('让对方亮不起：对方两家发完牌一张王都没有', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      let st = shuangsheng.setup({ players: [], options: { startLevel: 2 }, seed });
+      st = shuangsheng.apply(st, 0, { type: 'cheat', on: true, mode: 'block' });
+      st = shuangsheng.apply(st, 0, { type: 'cheat', on: true });
+      expect(shuangsheng.view(st, 0).block).toBe(true);
+      while (st.deck.length) st = shuangsheng.apply(st, SYSTEM_SEAT, { type: 'deal' });
+      expect(st.hands[1].some((c) => c.suit === 'J')).toBe(false);
+      expect(st.hands[3].some((c) => c.suit === 'J')).toBe(false);
+      expect(hasPair(st.hands[0], st.levels[0])).toBe(true);
+      expect(new Set([...st.hands.flat(), ...st.bottom].map((c) => c.id)).size).toBe(108);
+    }
+  });
+});

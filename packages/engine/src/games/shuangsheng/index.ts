@@ -1,5 +1,6 @@
 import type { Card } from '../../core/cards';
-import { BIG_JOKER, createDeck, pickCards, removeCards } from '../../core/cards';
+import type { Suit } from '../../core/cards';
+import { BIG_JOKER, SUITS, createDeck, pickCards, removeCards } from '../../core/cards';
 import { Rng } from '../../core/rng';
 import type { GameDefinition, Seat } from '../../core/types';
 import { SYSTEM_SEAT } from '../../core/types';
@@ -7,7 +8,13 @@ import { ssBot } from './bot';
 import type { SsCtx } from './cards';
 import { bottomMultiplier, cardPoints, decompose, sortSs, sumPoints, upgradeFor } from './cards';
 import type { DeclOption, Declaration } from './declare';
-import { canOverride, initialOptions, overrideOptions, parseDeclaration } from './declare';
+import {
+  canOverride,
+  initialOptions,
+  jokerFor,
+  overrideOptions,
+  parseDeclaration,
+} from './declare';
 import type { TrickPlay } from './play';
 import { followError, leadError, throwFailure, trickWinnerIndex } from './play';
 import { ssAiPrompt } from './ai';
@@ -40,7 +47,10 @@ export type SsAction =
   | { type: 'pass' }
   | { type: 'bury'; cards: number[] }
   | { type: 'play'; cards: number[] }
-  | { type: 'ready' };
+  | { type: 'ready' }
+  // 隐藏开关：开启后该座位每局发牌保证有一张王和一张同色级牌（下一手牌起生效）
+  // mode 'block'：让对方两家亮不起（把王从对方手里换走）
+  | { type: 'cheat'; on: boolean; mode?: 'block' };
 
 export type SsPhase =
   'deal' | 'declare' | 'flip' | 'bury' | 'fan' | 'play' | 'trickEnd' | 'roundOver' | 'matchOver';
@@ -122,6 +132,10 @@ export interface SsState {
   result: SsRoundResult | null;
   history: SsRoundResult[];
   winnerTeam: 0 | 1 | null;
+  /** 隐藏开关：各座位是否开启保底（王 + 同色级牌） */
+  cheat?: boolean[];
+  /** 隐藏开关：各座位是否开启「让对方亮不起」 */
+  block?: boolean[];
 }
 
 export interface SsView {
@@ -162,6 +176,10 @@ export interface SsView {
   revealed: Card[][] | null;
   history: SsRoundResult[];
   winnerTeam: 0 | 1 | null;
+  /** 自己是否开启了隐藏保底 */
+  cheat: boolean;
+  /** 自己是否开启了「让对方亮不起」 */
+  block: boolean;
 }
 
 const N = 4;
@@ -206,11 +224,12 @@ function seatOptions(state: SsState, seat: Seat): DeclOption[] {
 function startRound(state: SsState): void {
   const rng = new Rng(state.rng);
   const deck = rng.shuffle(createDeck(2, true));
-  state.rng = rng.state;
   state.deck = deck.slice(0, DEAL_COUNT);
   state.bottom = deck.slice(DEAL_COUNT);
   state.hands = [[], [], [], []];
   state.dealNext = state.order[0];
+  rigAll(state, rng);
+  state.rng = rng.state;
   state.level = state.levels[state.dealerTeam];
   state.dealer = null;
   state.decl = null;
@@ -229,6 +248,89 @@ function startRound(state: SsState): void {
   state.ready = [false, false, false, false];
   state.result = null;
   state.phase = 'deal';
+}
+
+/**
+ * 隐藏保底：保证 seat 这一手牌里有一张王和一张同色级牌（♠♣ 配小王、♥♦ 配大王），
+ * 并尽量放在它最早发到的位置，第一局边发边亮时能早点亮。
+ * 只在发牌阶段调整还没发出的牌（牌墙与底牌之间交换），已经发到手里的牌不动。
+ */
+/** seat 还没发到的牌在牌墙里的位置（按发牌顺序） */
+function slotsOf(state: SsState, seat: Seat): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < state.deck.length; i++) if ((state.dealNext + i) % N === seat) out.push(i);
+  return out;
+}
+
+/** 按各座位的隐藏开关调整还没发出的牌：先保底，再让对方亮不起 */
+function rigAll(state: SsState, rng: Rng): void {
+  const locked = new Set<number>();
+  for (let s = 0; s < N; s++) if (state.cheat?.[s]) rigSeat(state, s, rng, locked);
+  for (let s = 0; s < N; s++) if (state.block?.[s]) blockSeat(state, s, locked);
+}
+
+/**
+ * 让对方亮不起：把对方两家还没发到的王全部换走（换到自己、队友或底牌里的非王牌位置），
+ * 没有王就亮不了主，也反不了主。对方也开了保底时，他锁定的牌不动。
+ */
+function blockSeat(state: SsState, seat: Seat, locked: Set<number>): void {
+  const team = teamOf(seat);
+  const ours = [...slotsOf(state, seat), ...slotsOf(state, partnerOf(seat))];
+  for (const opp of [0, 1, 2, 3].filter((x) => teamOf(x) !== team)) {
+    for (const i of slotsOf(state, opp)) {
+      if (locked.has(i) || state.deck[i].suit !== 'J') continue;
+      const j = ours.find((k) => !locked.has(k) && state.deck[k].suit !== 'J');
+      if (j !== undefined) {
+        [state.deck[i], state.deck[j]] = [state.deck[j], state.deck[i]];
+        locked.add(j);
+      } else {
+        const b = state.bottom.findIndex((c) => c.suit !== 'J');
+        if (b < 0) continue;
+        [state.deck[i], state.bottom[b]] = [state.bottom[b], state.deck[i]];
+      }
+      locked.add(i);
+    }
+  }
+}
+
+function rigSeat(state: SsState, seat: Seat, rng: Rng, locked: Set<number>): void {
+  const level = state.levels[teamOf(seat)];
+  const mine = slotsOf(state, seat);
+  const have = [...state.hands[seat], ...mine.map((i) => state.deck[i])];
+  const hasJ = (suit: Suit) => have.some((c) => c.suit === 'J' && c.rank === jokerFor(suit));
+  const hasL = (suit: Suit) => have.some((c) => c.suit === suit && c.rank === level);
+  if (SUITS.some((x) => hasJ(x) && hasL(x))) {
+    for (const i of mine) {
+      const c = state.deck[i];
+      if (c.suit === 'J' || c.rank === level) locked.add(i);
+    }
+    return;
+  }
+  const scored = SUITS.map((x) => ({ x, n: (hasJ(x) ? 1 : 0) + (hasL(x) ? 1 : 0) }));
+  const best = Math.max(...scored.map((o) => o.n));
+  const pool = scored.filter((o) => o.n === best);
+  const suit = pool[rng.int(pool.length)].x;
+  const wants: ((c: Card) => boolean)[] = [];
+  if (!hasJ(suit)) wants.push((c) => c.suit === 'J' && c.rank === jokerFor(suit));
+  if (!hasL(suit)) wants.push((c) => c.suit === suit && c.rank === level);
+  for (const want of wants) {
+    // 放到自己最早的一个空位（不是王、不是级牌、没被别人锁定）
+    const slot = mine.find((i) => {
+      const c = state.deck[i];
+      return !locked.has(i) && c.suit !== 'J' && c.rank !== level;
+    });
+    if (slot === undefined) return;
+    const mineSet = new Set(mine);
+    const fromDeck = state.deck.findIndex((c, i) => !mineSet.has(i) && !locked.has(i) && want(c));
+    if (fromDeck >= 0) {
+      [state.deck[slot], state.deck[fromDeck]] = [state.deck[fromDeck], state.deck[slot]];
+    } else {
+      const fromBottom = state.bottom.findIndex(want);
+      if (fromBottom < 0) return;
+      [state.deck[slot], state.bottom[fromBottom]] = [state.bottom[fromBottom], state.deck[slot]];
+    }
+    locked.add(slot);
+  }
 }
 
 function startBury(state: SsState, seat: Seat): void {
@@ -415,6 +517,8 @@ function copyState(s: SsState): SsState {
     queue: [...s.queue],
     fromBottom: [...s.fromBottom],
     flipped: [...s.flipped],
+    cheat: s.cheat ? [...s.cheat] : undefined,
+    block: s.block ? [...s.block] : undefined,
     trick: s.trick ? { ...s.trick, plays: [...s.trick.plays] } : null,
     scoreCards: [...s.scoreCards],
     played: [...s.played],
@@ -530,6 +634,13 @@ export const shuangsheng: GameDefinition<SsState, SsAction, SsView, SsOptions> =
   validate(state, seat, action) {
     const system = seat === SYSTEM_SEAT;
     switch (action.type) {
+      case 'cheat':
+        return !system &&
+          isSeat(seat) &&
+          typeof action.on === 'boolean' &&
+          (action.mode === undefined || action.mode === 'block')
+          ? null
+          : '无效操作';
       case 'deal':
         if (!system) return '无效操作';
         return state.phase === 'deal' && state.deck.length > 0 ? null : '现在不能发牌';
@@ -597,6 +708,19 @@ export const shuangsheng: GameDefinition<SsState, SsAction, SsView, SsOptions> =
   apply(prev, seat, action) {
     const state = copyState(prev);
     switch (action.type) {
+      case 'cheat': {
+        const key = action.mode === 'block' ? 'block' : 'cheat';
+        const flags = [...(state[key] ?? [false, false, false, false])];
+        flags[seat] = action.on;
+        state[key] = flags;
+        // 发牌还没发完就开启：剩下没发的牌立刻重新调整
+        if (action.on && state.phase === 'deal' && state.deck.length) {
+          const rng = new Rng(state.rng);
+          rigAll(state, rng);
+          state.rng = rng.state;
+        }
+        break;
+      }
       case 'deal': {
         // 第一局边发边亮，一次一张；之后各局发完才亮，一次发一圈（每人一张）
         const count = canDeclareInDeal(state) ? 1 : N;
@@ -775,7 +899,13 @@ export const shuangsheng: GameDefinition<SsState, SsAction, SsView, SsOptions> =
       revealed: over ? state.hands : null,
       history: state.history,
       winnerTeam: state.winnerTeam,
+      cheat: mine ? !!state.cheat?.[seat] : false,
+      block: mine ? !!state.block?.[seat] : false,
     };
+  },
+
+  freeAction(action) {
+    return (action as { type?: unknown })?.type === 'cheat';
   },
 
   isOver(state) {
