@@ -79,6 +79,8 @@ export interface GameDefinition<S = any, A = any, V = any, O = any> {
   view(state: S, seat: Seat | null): V;
   isOver(state: S): boolean;
   bot(view: V, seat: Seat, rng: Rng): A;
+  /** 可选：不用轮到也能做的动作（例如个人设置），返回 true 时跳过「还没轮到你」的检查。 */
+  freeAction?(action: A): boolean;
   /** 可选：需要系统定时推进时返回动作与延迟。 */
   autoAdvance?(state: S): { delayMs: number; action: A } | null;
   /**

@@ -128,12 +128,16 @@ export class Table<G extends AnyGame = AnyGame> {
   act(seat: Seat, action: unknown): string | null {
     if (this.disposed) return '牌桌已关闭';
     if (this.def.isOver(this.state)) return '本场已结束';
-    if (seat !== SYSTEM_SEAT && !this.def.activeSeats(this.state).includes(seat)) {
-      return '还没轮到你';
-    }
     // 所有玩法的动作都是带字符串 type 的普通对象：其余直接拒绝（联机时来自不可信客户端）
     if (!action || typeof action !== 'object' || Array.isArray(action)) return '无效操作';
     if (typeof (action as { type?: unknown }).type !== 'string') return '无效操作';
+    if (
+      seat !== SYSTEM_SEAT &&
+      !this.def.activeSeats(this.state).includes(seat) &&
+      !this.def.freeAction?.(action)
+    ) {
+      return '还没轮到你';
+    }
     let err: string | null;
     try {
       err = this.def.validate(this.state, seat, action);
