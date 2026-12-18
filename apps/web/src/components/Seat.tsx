@@ -127,6 +127,7 @@ export function Seat({
   );
   return (
     <div
+      data-seat={player.seatNo}
       className={`seat seat--${layout} ${vc ? 'seat--figure' : ''} ${active ? 'is-active' : ''} ${dim ? 'is-dim' : ''} ${className}`}
       style={
         vc

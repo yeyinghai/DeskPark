@@ -1,6 +1,7 @@
 import type { ChatMessage, ClientMessage, RoomSnapshot, ServerMessage } from '@park/protocol';
 import { CHAT_HISTORY, PROTOCOL_VERSION } from '@park/protocol';
 import { useSyncExternalStore } from 'react';
+import { throwFx } from './throwFx';
 import { serverUrl } from './platform';
 import { profile } from './store';
 
@@ -216,6 +217,9 @@ class OnlineClient {
         this.patch({ emotes });
         break;
       }
+      case 'throw':
+        throwFx.emit({ from: m.from, to: m.to, item: m.item });
+        break;
       case 'pong':
         this.patch({ clockOffset: m.serverTime - Date.now() });
         break;

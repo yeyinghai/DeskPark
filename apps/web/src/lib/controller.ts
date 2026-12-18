@@ -19,7 +19,9 @@ export interface PlayerInfo {
   auto: boolean;
   /** 正在思考（等待 AI 决策） */
   thinking?: boolean;
-  /** AI 人机最近说的话 */
+  /** 座位号（牌桌上用来定位头像） */
+  seatNo?: number;
+  /** 最近说的话（聊天消息 / AI 人机发言），显示在头像上方 */
   speech?: string;
   /** 单机电脑玩家：AI 接管开关 */
   ai?: { on: boolean; toggle: () => void };
@@ -176,6 +178,7 @@ export function useLocalController(
         connected: true,
         auto: !!s.auto,
         thinking: table.thinking.includes(i),
+        seatNo: i,
         speech: speech[i]?.text,
         ai: aiCapable(table, i)
           ? {
@@ -225,6 +228,7 @@ export function useOnlineController(): GameController | null {
   const room = s.room;
   const game = s.game;
   const def = room ? getGame(room.gameId) : undefined;
+  const speech = useSyncExternalStore(aiSpeech.subscribe, aiSpeech.get, aiSpeech.get);
 
   return useMemo<GameController | null>(() => {
     if (!room || !def || !game || game.matchNo !== room.matchNo) return null;
@@ -237,7 +241,9 @@ export function useOnlineController(): GameController | null {
       def,
       view: game.view,
       seat,
-      players: room.seats.map((p) => ({
+      players: room.seats.map((p, i) => ({
+        seatNo: i,
+        speech: speech[i]?.text,
         name: p.name ?? '空位',
         avatar: p.avatar,
         isBot: p.kind === 'bot',
@@ -262,5 +268,5 @@ export function useOnlineController(): GameController | null {
         navigate('/');
       },
     };
-  }, [room, def, game, s.clockOffset, s.playerId, s.you]);
+  }, [room, def, game, s.clockOffset, s.playerId, s.you, speech]);
 }

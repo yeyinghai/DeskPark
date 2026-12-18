@@ -11,6 +11,7 @@ import {
   AVATARS,
   CHAT_HISTORY,
   EMOTES,
+  THROWS,
   cleanChatText,
   cleanPlayerName,
   PROTOCOL_VERSION,
@@ -32,6 +33,8 @@ export interface Client {
   lastSeen: number;
   /** 最近的发言时间，用于限流 */
   chatTimes?: number[];
+  /** 最近一次扔互动表情的时间，用于限流 */
+  throwAt?: number;
   /** 最近加入失败（房间号不存在）的时间，防止穷举房间号 */
   joinFails?: number[];
 }
@@ -78,6 +81,7 @@ function cleanName(name: unknown): string {
 }
 
 const EMOTE_SET = new Set<string>(EMOTES);
+const THROW_SET = new Set<string>(THROWS);
 const JOIN_FAIL_WINDOW_MS = 60_000;
 const JOIN_FAIL_LIMIT = 8;
 
@@ -541,6 +545,20 @@ export class Hub {
         if (!EMOTE_SET.has(emote)) return;
         for (const id of room.memberIds()) {
           this.clientById(id)?.send?.({ t: 'emote', seat, emote, name: c.name });
+        }
+        return;
+      }
+      case 'throw': {
+        if (seat === null) return;
+        const item = String(msg.item);
+        const to = Number(msg.to);
+        if (!THROW_SET.has(item)) return;
+        if (!Number.isInteger(to) || to < 0 || to >= room.seats.length || to === seat) return;
+        const now = Date.now();
+        if (c.throwAt && now - c.throwAt < 800) return;
+        c.throwAt = now;
+        for (const id of room.memberIds()) {
+          this.clientById(id)?.send?.({ t: 'throw', from: seat, to, item });
         }
         return;
       }

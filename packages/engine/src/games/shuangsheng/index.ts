@@ -277,16 +277,25 @@ function rigAll(state: SsState, rng: Rng): void {
 }
 
 /**
- * 让对方亮不起：把对方两家还没发到的王全部换走（换到自己、队友或底牌里的非王牌位置），
- * 没有王就亮不了主，也反不了主。对方也开了保底时，他锁定的牌不动。
+ * 让对方亮不起：把对方两家还没发到的王全部换走，没有王就亮不了主，也反不了主。
+ * 换走的王分给自己和队友，谁手里王少给谁（一样多先给队友），不会把王全堆到自己手里；
+ * 两家都已有两张王时放进底牌。对方也开了保底时，他锁定的牌不动。
  */
 function blockSeat(state: SsState, seat: Seat, locked: Set<number>): void {
   const team = teamOf(seat);
-  const ours = [...slotsOf(state, seat), ...slotsOf(state, partnerOf(seat))];
+  const partner = partnerOf(seat);
+  const jokers = (s: Seat) =>
+    state.hands[s].filter((c) => c.suit === 'J').length +
+    slotsOf(state, s).filter((i) => state.deck[i].suit === 'J').length;
+  const free = (s: Seat) =>
+    slotsOf(state, s).find((k) => !locked.has(k) && state.deck[k].suit !== 'J');
   for (const opp of [0, 1, 2, 3].filter((x) => teamOf(x) !== team)) {
     for (const i of slotsOf(state, opp)) {
       if (locked.has(i) || state.deck[i].suit !== 'J') continue;
-      const j = ours.find((k) => !locked.has(k) && state.deck[k].suit !== 'J');
+      const order = [partner, seat]
+        .filter((s) => jokers(s) < 2 && free(s) !== undefined)
+        .sort((a, b) => jokers(a) - jokers(b));
+      const j = order.length ? free(order[0]) : undefined;
       if (j !== undefined) {
         [state.deck[i], state.deck[j]] = [state.deck[j], state.deck[i]];
         locked.add(j);

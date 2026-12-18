@@ -1,0 +1,100 @@
+.throw-layer {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 150;
+  pointer-events: none;
+}
+.seat.is-hit .seat__avatar,
+.seat.is-hit .seat__figure {
+  animation: throw-shake 0.6s ease-in-out;
+}
+@keyframes throw-shake {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  20% {
+    transform: translate(-6px, 2px) rotate(-4deg);
+  }
+  40% {
+    transform: translate(6px, -2px) rotate(4deg);
+  }
+  60% {
+    transform: translate(-4px, 1px) rotate(-2deg);
+  }
+  80% {
+    transform: translate(3px, 0) rotate(1deg);
+  }
+}
+.board .seat[data-seat] .seat__avatar,
+.board .seat[data-seat] .seat__figure {
+  cursor: pointer;
+}
+.throw-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+}
+.throw-picker {
+  position: fixed;
+  z-index: 161;
+  padding: 8px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: var(--shadow-lg, 0 10px 30px rgba(0, 0, 0, 0.3));
+  animation: rise-in 0.18s ease-out;
+}
+.throw-picker__title {
+  padding: 0 4px 6px;
+  font-size: 12px;
+  color: #666;
+}
+.throw-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(4, 50px);
+  gap: 0;
+}
+.throw-picker__grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 52px;
+  border-radius: 10px;
+}
+.throw-picker__grid button:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+.throw-picker__grid span {
+  font-size: 24px;
+  line-height: 30px;
+}
+.throw-picker__grid small {
+  font-size: 10px;
+  color: #777;
+}
+.board.is-quake {
+  animation: throw-quake 0.5s ease-in-out;
+}
+@keyframes throw-quake {
+  0%,
+  100% {
+    transform: none;
+  }
+  15% {
+    transform: translate(-9px, 5px);
+  }
+  30% {
+    transform: translate(8px, -6px);
+  }
+  45% {
+    transform: translate(-6px, -3px);
+  }
+  60% {
+    transform: translate(5px, 4px);
+  }
+  80% {
+    transform: translate(-2px, 1px);
+  }
+}
