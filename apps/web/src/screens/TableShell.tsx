@@ -11,10 +11,11 @@ import {
   VolumeX,
   WifiOff,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { ChatPanel } from '../components/Chat';
 import { PixelAvatar } from '../components/pixel/PixelAvatar';
+import { ThrowLayer, ThrowPicker } from '../components/ThrowLayer';
 import { Button, IconButton, Sheet, toast } from '../components/ui';
 import { replyChat } from '../lib/ai/agent';
 import { aiEvents, aiSpeech } from '../lib/ai/events';
@@ -24,6 +25,7 @@ import type { GameController } from '../lib/controller';
 import { online, useOnline } from '../lib/online';
 import { playSound } from '../lib/sound';
 import { settings } from '../lib/store';
+import { throwFx } from '../lib/throwFx';
 import { SettingsSheet } from './SettingsSheet';
 
 const LAST_SOUND: Record<string, Parameters<typeof playSound>[0]> = {
@@ -107,7 +109,6 @@ export function TableShell({
       .then((reply) => {
         if (!reply) return;
         pushLocal(seat, reply);
-        aiSpeech.say(seat, reply);
       })
       .catch(() => {});
   };
@@ -134,6 +135,19 @@ export function TableShell({
   const incoming = chatMessages.filter(
     (m) => m.kind === 'user' && m.id > seenChat && m.playerId !== myChatId,
   );
+  // 坐在桌上的人发言已经显示在头像上方，底部提示只给观战者的消息
+  const peek = incoming.filter((m) => m.seat == null);
+  // 谁发的消息就显示在谁的头像上方（几秒后消失）
+  const bubbled = useRef(lastChatId);
+  useEffect(() => {
+    for (const m of chatMessages) {
+      if (m.id <= bubbled.current) continue;
+      if (m.kind === 'user' && m.seat != null) aiSpeech.say(m.seat, m.text);
+    }
+    bubbled.current = lastChatId;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastChatId]);
+  useEffect(() => () => aiSpeech.clear(), []);
   // 新消息提示音
   const chatSound = useRef(lastChatId);
   useEffect(() => {
@@ -156,6 +170,27 @@ export function TableShell({
   const onBack = () => {
     if (ctl.mode === 'online' && !ctl.over) setConfirmLeave(true);
     else ctl.leave();
+  };
+
+  // 点别人的头像：弹出互动表情（炸弹、屎粑粑、鲜花…），扔过去有特效
+  const [throwTo, setThrowTo] = useState<{ seat: number; x: number; y: number } | null>(null);
+  const onBoardClick = (e: ReactMouseEvent) => {
+    if (e.defaultPrevented || ctl.seat === null) return;
+    const t = e.target as HTMLElement;
+    if (t.closest('button, a, input')) return;
+    const av = t.closest<HTMLElement>('.seat__avatar, .seat__figure');
+    const seatEl = av?.closest<HTMLElement>('.seat[data-seat]');
+    if (!av || !seatEl) return;
+    const seat = Number(seatEl.dataset.seat);
+    if (!Number.isInteger(seat) || seat === ctl.seat || !ctl.players[seat]) return;
+    const r = av.getBoundingClientRect();
+    setThrowTo({ seat, x: r.left + r.width / 2, y: r.top + r.height / 2 });
+  };
+  const doThrow = (item: string) => {
+    if (!throwTo || ctl.seat === null) return;
+    if (online_) online.send({ t: 'throw', to: throwTo.seat, item });
+    else throwFx.emit({ from: ctl.seat, to: throwTo.seat, item });
+    setThrowTo(null);
   };
 
   const offline = ctl.mode === 'online' && net.status !== 'open';
@@ -247,11 +282,23 @@ export function TableShell({
         ))}
       </div>
 
-      <main className="board">{children}</main>
+      <main className="board" onClick={onBoardClick}>
+        {children}
+      </main>
+      <ThrowLayer />
+      {throwTo && (
+        <ThrowPicker
+          x={throwTo.x}
+          y={throwTo.y}
+          name={ctl.players[throwTo.seat]?.name ?? ''}
+          onPick={doThrow}
+          onClose={() => setThrowTo(null)}
+        />
+      )}
 
-      {!chatOpen && incoming.length > 0 && (
+      {!chatOpen && peek.length > 0 && (
         <div className="chat-peek">
-          {incoming.slice(-3).map((m) => (
+          {peek.slice(-3).map((m) => (
             <div key={m.id} className="chat-peek__item" onClick={() => setChatOpen(true)}>
               <PixelAvatar avatar={m.avatar} name={m.name ?? '?'} size={24} />
               <b>{m.name}</b>

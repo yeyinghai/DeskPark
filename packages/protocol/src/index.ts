@@ -102,6 +102,8 @@ export type ClientMessage =
   | { t: 'act'; action: unknown }
   | { t: 'auto'; on: boolean }
   | { t: 'emote'; emote: string }
+  /** 点别人的头像扔互动表情（炸弹、鲜花…） */
+  | { t: 'throw'; to: number; item: string }
   | { t: 'chat'; text: string }
   | { t: 'ping' };
 
@@ -124,11 +126,25 @@ export type ServerMessage =
   | { t: 'left' }
   | { t: 'error'; message: string; code?: string }
   | { t: 'emote'; seat: number; emote: string; name: string }
+  | { t: 'throw'; from: number; to: number; item: string }
   | { t: 'chat'; code: string; message: ChatMessage }
   | { t: 'chatHistory'; code: string; messages: ChatMessage[] }
   | { t: 'pong'; serverTime: number };
 
 export const EMOTES = ['👍', '😄', '😮', '😤', '🎉', '🙏'] as const;
+
+/** 互动表情：点玩家头像扔过去，落地有特效 */
+export const THROWS = ['💣', '💩', '🌹', '😄', '👍', '🍅', '🥚', '🍺'] as const;
+export const THROW_NAMES: Record<string, string> = {
+  '💣': '炸弹',
+  '💩': '屎粑粑',
+  '🌹': '鲜花',
+  '😄': '笑脸',
+  '👍': '点赞',
+  '🍅': '番茄',
+  '🥚': '鸡蛋',
+  '🍺': '干杯',
+};
 
 /** 房间号字符集：去掉了容易混淆的 0/O、1/I/L */
 export const ROOM_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';

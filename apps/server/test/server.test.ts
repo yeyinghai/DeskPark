@@ -392,6 +392,12 @@ describe('安全加固', () => {
     x.send({ t: 'emote', emote: '👍' });
     const e = await y.wait('emote');
     expect(e.emote).toBe('👍');
+    // 互动表情：只接受内置的，不能扔给自己
+    x.send({ t: 'throw', to: 0, item: '💣' });
+    x.send({ t: 'throw', to: 1, item: '<b>x</b>' });
+    x.send({ t: 'throw', to: 1, item: '💣' });
+    const th = await y.wait('throw');
+    expect(th).toMatchObject({ from: 0, to: 1, item: '💣' });
 
     x.send({ t: 'start' });
     const g = await x.wait('game', (m) => m.view !== null);

@@ -559,4 +559,19 @@ describe('双升隐藏保底', () => {
       expect(new Set([...st.hands.flat(), ...st.bottom].map((c) => c.id)).size).toBe(108);
     }
   });
+
+  it('让对方亮不起：换走的王分给自己和队友，不会全堆到自己手里', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      let st = shuangsheng.setup({ players: [], options: { startLevel: 2 }, seed });
+      const natural = st.deck.filter(
+        (c, i) => (st.dealNext + i) % 4 === 0 && c.suit === 'J',
+      ).length;
+      st = shuangsheng.apply(st, 0, { type: 'cheat', on: true, mode: 'block' });
+      while (st.deck.length) st = shuangsheng.apply(st, SYSTEM_SEAT, { type: 'deal' });
+      const mine = st.hands[0].filter((c) => c.suit === 'J').length;
+      expect(st.hands[1].some((c) => c.suit === 'J')).toBe(false);
+      expect(st.hands[3].some((c) => c.suit === 'J')).toBe(false);
+      expect(mine).toBeLessThanOrEqual(Math.max(2, natural));
+    }
+  });
 });
